@@ -1,4 +1,5 @@
 import { getAudioContext } from "../audio/audio-context";
+import { EffectsRack, type EffectState } from "../effects/effects";
 
 export type MixerChannelState = {
   id: string;
@@ -7,10 +8,12 @@ export type MixerChannelState = {
   pan: number;
   muted: boolean;
   solo: boolean;
+  effects: EffectState;
 };
 
 type ChannelNodes = {
   input: GainNode;
+  effects: EffectsRack;
   gain: GainNode;
   pan: StereoPannerNode;
 };
@@ -30,15 +33,29 @@ export class Mixer {
 
   addChannel(id: string, name: string): void {
     if (this.channels.has(id)) return;
+
     const input = this.context.createGain();
+    const effects = new EffectsRack();
     const gain = this.context.createGain();
     const pan = this.context.createStereoPanner();
-    input.connect(gain);
+
+    input.connect(effects.input);
+    effects.output.connect(gain);
     gain.connect(pan);
     pan.connect(this.masterGain);
-    const state = { id, name, volume: 0.85, pan: 0, muted: false, solo: false };
+
+    const state: MixerChannelState = {
+      id,
+      name,
+      volume: 0.85,
+      pan: 0,
+      muted: false,
+      solo: false,
+      effects: effects.getState(),
+    };
+
     gain.gain.value = state.volume;
-    this.channels.set(id, { input, gain, pan });
+    this.channels.set(id, { input, effects, gain, pan });
     this.states.set(id, state);
     this.emit();
   }
@@ -51,8 +68,11 @@ export class Mixer {
   setVolume(id: string, volume: number): void {
     const channel = this.ensureChannel(id);
     const next = Math.max(0, Math.min(1, volume));
-    channel.gain.gain.value = next;
     this.updateState(id, { volume: next });
+    this.applySoloLogic();
+    if (!this.states.get(id)?.muted) {
+      channel.gain.gain.value = next;
+    }
   }
 
   setPan(id: string, pan: number): void {
@@ -74,6 +94,24 @@ export class Mixer {
     this.applySoloLogic();
   }
 
+  setFilterFrequency(id: string, value: number): void {
+    const channel = this.ensureChannel(id);
+    channel.effects.setFilterFrequency(value);
+    this.updateEffectState(id);
+  }
+
+  setDelayMix(id: string, value: number): void {
+    const channel = this.ensureChannel(id);
+    channel.effects.setDelayMix(value);
+    this.updateEffectState(id);
+  }
+
+  setReverbMix(id: string, value: number): void {
+    const channel = this.ensureChannel(id);
+    channel.effects.setReverbMix(value);
+    this.updateEffectState(id);
+  }
+
   setMasterVolume(volume: number): void {
     this.masterVolume = Math.max(0, Math.min(1, volume));
     this.masterGain.gain.value = this.masterVolume;
@@ -93,6 +131,7 @@ export class Mixer {
   dispose(): void {
     for (const channel of this.channels.values()) {
       channel.input.disconnect();
+      channel.effects.dispose();
       channel.gain.disconnect();
       channel.pan.disconnect();
     }
@@ -111,6 +150,14 @@ export class Mixer {
     const state = this.states.get(id);
     if (!state) return;
     this.states.set(id, { ...state, ...changes });
+    this.emit();
+  }
+
+  private updateEffectState(id: string): void {
+    const channel = this.channels.get(id);
+    const state = this.states.get(id);
+    if (!channel || !state) return;
+    this.states.set(id, { ...state, effects: channel.effects.getState() });
     this.emit();
   }
 
