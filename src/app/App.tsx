@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { Transport } from "../engine/transport";
+import { getAudioContext } from "../audio/audio-context";
 import { BasicSynth } from "../instruments/basic-synth";
 import { Mixer, type MixerChannelState } from "../mixer/mixer";
 import { createDefaultPattern, DrumMachine, type DrumPattern, type DrumVoice } from "../drums/drum-machine";
