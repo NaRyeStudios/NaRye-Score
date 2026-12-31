@@ -2,6 +2,7 @@ export type SavedProject = {
   version: 1;
   name: string;
   bpm: number;
+  tracks?: Array<{ id: string; name: string; type: "instrument" | "drums" | "audio"; mixerChannelId: string }>;
   notes: unknown[];
   clips: Array<{
     id: string;
@@ -10,6 +11,7 @@ export type SavedProject = {
     lengthBeats: number;
     kind: "section" | "audio";
     audioKey?: string;
+    trackId?: string;
   }>;
   drumPattern: Record<string, boolean[]>;
   mixer: {
