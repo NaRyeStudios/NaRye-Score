@@ -1,1 +1,253 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #f4f4f4;
+  background: #111111;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
 
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-width: 320px;
+  background: #111111;
+}
+
+button {
+  font: inherit;
+}
+
+.narye-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #111111;
+  color: #f4f4f4;
+}
+
+.topbar {
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #2b2b2b;
+  background: #171717;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #555;
+  border-radius: 10px;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.brand span:not(.brand-mark) {
+  display: block;
+  margin-top: 4px;
+  color: #999;
+  font-size: 12px;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.transport button,
+.add-track {
+  border: 1px solid #3b3b3b;
+  border-radius: 8px;
+  background: #222;
+  color: #f4f4f4;
+  cursor: pointer;
+}
+
+.transport button {
+  width: 42px;
+  height: 36px;
+}
+
+.transport button:hover,
+.add-track:hover {
+  background: #2c2c2c;
+}
+
+.transport .play-button {
+  background: #f4f4f4;
+  color: #111;
+}
+
+.project-status {
+  justify-self: end;
+  display: flex;
+  gap: 16px;
+  color: #aaa;
+  font-size: 13px;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+}
+
+.sidebar {
+  border-right: 1px solid #2b2b2b;
+  background: #151515;
+  padding: 18px;
+}
+
+.panel-heading,
+.panel-label {
+  color: #888;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.add-track {
+  width: 100%;
+  margin: 16px 0;
+  padding: 10px 12px;
+}
+
+.track-placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #303030;
+  border-radius: 8px;
+  background: #1d1d1d;
+}
+
+.track-placeholder span {
+  color: #888;
+  font-size: 12px;
+}
+
+.main-workspace {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid #2b2b2b;
+  color: #888;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+.timeline {
+  min-height: 320px;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 30px;
+  background-image:
+    linear-gradient(to right, #202020 1px, transparent 1px),
+    linear-gradient(to bottom, #1c1c1c 1px, transparent 1px);
+  background-size: 80px 40px;
+}
+
+.timeline-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: #777;
+  text-align: center;
+}
+
+.timeline-empty strong {
+  color: #bbb;
+  font-size: 16px;
+}
+
+.lower-panel {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border-top: 1px solid #2b2b2b;
+  background: #151515;
+}
+
+.panel-card {
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #303030;
+  border-radius: 8px;
+  background: #1b1b1b;
+  color: #777;
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .topbar {
+    grid-template-columns: 1fr auto;
+  }
+
+  .transport {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: center;
+  }
+
+  .project-status {
+    display: none;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid #2b2b2b;
+  }
+
+  .track-placeholder {
+    display: none;
+  }
+
+  .lower-panel {
+    grid-template-columns: 1fr;
+  }
+}
