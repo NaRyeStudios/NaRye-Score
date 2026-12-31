@@ -2,6 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { Transport } from "../engine/transport";
 import { BasicSynth } from "../instruments/basic-synth";
+import {
+  createPianoRollNote,
+  PIANO_ROLL_NOTES,
+  type PianoRollNote,
+} from "../piano-roll/piano-roll";
 
 const PIANO_KEYS = [
   { note: "C4", label: "C" },
@@ -19,6 +24,8 @@ const PIANO_KEYS = [
   { note: "C5", label: "C" },
 ];
 
+const GRID_BEATS = 16;
+
 export default function App() {
   const transport = useMemo(() => new Transport(), []);
   const synth = useMemo(() => new BasicSynth(), []);
@@ -26,6 +33,8 @@ export default function App() {
   const [bpm, setBpm] = useState(120);
   const [beat, setBeat] = useState(0);
   const [activeNote, setActiveNote] = useState<string | null>(null);
+  const [selectedNote, setSelectedNote] = useState<string>("C4");
+  const [notes, setNotes] = useState<PianoRollNote[]>([]);
 
   useEffect(() => {
     return transport.subscribe((state) => {
@@ -63,6 +72,18 @@ export default function App() {
   const releaseNote = (note: string) => {
     synth.noteOff(note);
     setActiveNote((current) => (current === note ? null : current));
+  };
+
+  const addPianoRollNote = (note: string, startBeat: number) => {
+    setNotes((current) => [
+      ...current,
+      createPianoRollNote(note, startBeat),
+    ]);
+    setSelectedNote(note);
+  };
+
+  const removePianoRollNote = (id: string) => {
+    setNotes((current) => current.filter((note) => note.id !== id));
   };
 
   return (
@@ -132,10 +153,66 @@ export default function App() {
               <span>
                 {playing
                   ? "The playback clock is active."
-                  : "Play the transport or try the synth below."}
+                  : "Add notes in the Piano Roll below."}
               </span>
             </div>
           </div>
+
+          <section className="piano-roll-panel">
+            <div className="instrument-heading">
+              <div>
+                <span className="panel-label">PIANO ROLL</span>
+                <strong>Basic Synth MIDI Editor</strong>
+              </div>
+              <span>{notes.length} note{notes.length === 1 ? "" : "s"}</span>
+            </div>
+
+            <div className="piano-roll">
+              <div className="piano-roll-labels">
+                {PIANO_ROLL_NOTES.map((note) => (
+                  <button
+                    key={note}
+                    type="button"
+                    className={selectedNote === note ? "roll-note-label selected" : "roll-note-label"}
+                    onClick={() => setSelectedNote(note)}
+                  >
+                    {note}
+                  </button>
+                ))}
+              </div>
+
+              <div className="piano-roll-grid">
+                {PIANO_ROLL_NOTES.map((note) => (
+                  <div className="roll-row" key={note}>
+                    {Array.from({ length: GRID_BEATS }, (_, index) => {
+                      const existing = notes.find(
+                        (item) =>
+                          item.note === note && item.startBeat === index,
+                      );
+
+                      return (
+                        <button
+                          key={index}
+                          type="button"
+                          className={existing ? "roll-cell filled" : "roll-cell"}
+                          aria-label={existing ? `Remove ${note} at beat ${index + 1}` : `Add ${note} at beat ${index + 1}`}
+                          onClick={() => {
+                            if (existing) {
+                              removePianoRollNote(existing.id);
+                            } else {
+                              addPianoRollNote(note, index);
+                            }
+                          }}
+                        >
+                          {existing ? "•" : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
 
           <section className="instrument-panel">
             <div className="instrument-heading">
@@ -168,11 +245,6 @@ export default function App() {
 
           <div className="lower-panel">
             <div className="panel-card">
-              <span className="panel-label">PIANO ROLL</span>
-              <span>MIDI editor coming next</span>
-            </div>
-
-            <div className="panel-card">
               <span className="panel-label">MIXER</span>
               <span>Channel controls coming next</span>
             </div>
@@ -180,6 +252,11 @@ export default function App() {
             <div className="panel-card">
               <span className="panel-label">DRUMS</span>
               <span>Step sequencer coming next</span>
+            </div>
+
+            <div className="panel-card">
+              <span className="panel-label">PROJECT</span>
+              <span>{notes.length} MIDI notes in memory</span>
             </div>
           </div>
         </section>
