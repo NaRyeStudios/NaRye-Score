@@ -6,6 +6,7 @@ import { Mixer, type MixerChannelState } from "../mixer/mixer";
 import { createDefaultPattern, DrumMachine, type DrumPattern, type DrumVoice } from "../drums/drum-machine";
 import { createPianoRollNote, PIANO_ROLL_NOTES, type PianoRollNote } from "../piano-roll/piano-roll";
 import { AudioRecorder } from "../recording/audio-recorder";
+import { loadAudioTake, saveAudioTake, loadProject, saveProject, type SavedProject } from "../project/project-store";
 
 const PIANO_KEYS = [
   "C4","C#4","D4","D#4","E4","F4","F#4","G4","G#4","A4","A#4","B4","C5",
@@ -44,6 +45,8 @@ export default function App() {
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [recordingClipId, setRecordingClipId] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState("NaRye Score Project");
+  const [projectMessage, setProjectMessage] = useState("Not saved");
   const audioClipDragRef = useRef<{ id: string; mode: "move" | "resize"; startX: number; startBeat: number; startLength: number } | null>(null);
 
   const dragRef = useRef<{
@@ -110,7 +113,10 @@ export default function App() {
 
     if (recording === "recording") {
       try {
-        const url = await recorder.stop();
+        const take = await recorder.stop();
+        const url = take.url;
+        const audioKey = crypto.randomUUID();
+        await saveAudioTake(audioKey, take.blob);
         setRecordingUrl(url);
         setRecording("recorded");
         const clipId = crypto.randomUUID();
@@ -263,6 +269,13 @@ export default function App() {
           </button>
           <button type="button" onClick={() => changeBpm(-5)} aria-label="Decrease BPM">−</button>
           <button type="button" onClick={() => changeBpm(5)} aria-label="Increase BPM">+</button>
+        </div>
+
+        <div className="project-controls">
+          <input aria-label="Project name" value={projectName} onChange={(e) => setProjectName(e.target.value)} />
+          <button type="button" onClick={() => void saveCurrentProject()}>Save</button>
+          <button type="button" onClick={() => void loadSavedProject()}>Load</button>
+          <span>{projectMessage}</span>
         </div>
 
         <div className="project-status">
