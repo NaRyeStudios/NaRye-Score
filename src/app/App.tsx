@@ -14,12 +14,20 @@ const PIANO_KEYS = [
 const GRID_BEATS = 16;
 const BEAT_WIDTH = 52;
 
+type Track = {
+  id: string;
+  name: string;
+  type: "instrument" | "drums" | "audio";
+  mixerChannelId: string;
+};
+
 type ArrangementClip = {
   id: string;
   name: string;
   startBeat: number;
   lengthBeats: number;
   kind: "section" | "audio";
+  trackId: string;
   audioUrl?: string;
 };
 
@@ -37,6 +45,11 @@ export default function App() {
   const [selectedNote, setSelectedNote] = useState("C4");
   const [notes, setNotes] = useState<PianoRollNote[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tracks, setTracks] = useState<Track[]>([
+    { id: "synth-1", name: "Synth 1", type: "instrument", mixerChannelId: "synth-1" },
+    { id: "drums-1", name: "Drums", type: "drums", mixerChannelId: "drums-1" },
+    { id: "vocal-1", name: "Vocal 1", type: "audio", mixerChannelId: "vocal-1" },
+  ]);
   const [clips, setClips] = useState<ArrangementClip[]>([]);
   const [mixerChannels, setMixerChannels] = useState<MixerChannelState[]>([]);
   const [masterVolume, setMasterVolume] = useState(0.85);
@@ -61,6 +74,7 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
+    tracks.forEach((track) => mixer.addChannel(track.mixerChannelId, track.name));
     mixer.addChannel("synth-1", "Synth");
     mixer.addChannel("drums-1", "Drums");
     synth.setOutput(mixer.getChannelInput("synth-1"));
@@ -70,7 +84,7 @@ export default function App() {
       setMixerChannels(states);
       setMasterVolume(master);
     });
-  }, [drums, mixer, synth]);
+  }, [drums, mixer, synth, tracks]);
 
   useEffect(() => {
     return transport.subscribe((state) => {
@@ -122,7 +136,7 @@ export default function App() {
         setRecording("recorded");
         const clipId = crypto.randomUUID();
         setRecordingClipId(clipId);
-        setClips((current) => [...current, { id: clipId, name: "Vocal Take 1", startBeat: 0, lengthBeats: 4, kind: "audio", audioUrl: url }]);
+        setClips((current) => [...current, { id: clipId, name: "Vocal Take 1", startBeat: 0, lengthBeats: 4, kind: "audio", trackId: "vocal-1", audioUrl: url }]);
       } catch (error) {
         setRecordingError(error instanceof Error ? error.message : "Recording failed.");
         setRecording("idle");
@@ -214,14 +228,24 @@ export default function App() {
 
   const selected = notes.find((note) => note.id === selectedId) ?? null;
 
+  const addTrack = () => {
+    const number = tracks.length + 1;
+    const id = `audio-${number}`;
+    const track: Track = { id, name: `Audio ${number}`, type: "audio", mixerChannelId: id };
+    setTracks((current) => [...current, track]);
+    mixer.addChannel(id, track.name);
+  };
+
   const addArrangementClip = () => {
-    const startBeat = clips.length * 4;
+    const startBeat = Math.min((clips.length * 4), GRID_BEATS - 4);
+    const targetTrack = tracks.find((track) => track.type === "instrument") ?? tracks[0];
     setClips((current) => [...current, {
       id: crypto.randomUUID(),
       name: "Section " + (current.length + 1),
       startBeat,
       lengthBeats: 4,
       kind: "section",
+      trackId: targetTrack.id,
     }]);
   };
 
@@ -291,8 +315,15 @@ export default function App() {
       <section className="workspace">
         <aside className="sidebar">
           <div className="panel-heading">TRACKS</div>
-          <button type="button" className="add-track">+ Add Track</button>
-          <div className="track-placeholder"><strong>Track 1</strong><span>Basic Synth + Drums</span></div>
+          <button type="button" className="add-track" onClick={addTrack}>+ Add Track</button>
+          <div className="track-list">
+            {tracks.map((track) => (
+              <div className="track-row" key={track.id}>
+                <strong>{track.name}</strong>
+                <span>{track.type === "instrument" ? "Instrument" : track.type === "drums" ? "Drums" : "Audio"}</span>
+              </div>
+            ))}
+          </div>
         </aside>
 
         <section className="main-workspace">
@@ -302,14 +333,18 @@ export default function App() {
             <div className="timeline-ruler">
               {Array.from({ length: GRID_BEATS }, (_, index) => <span key={index}>{index + 1}</span>)}
             </div>
-            <div className="timeline-track">
+            <div className="timeline-track" style={{ height: Math.max(250, tracks.length * 88) }}>
               <div className="timeline-playhead" style={{ left: beat * BEAT_WIDTH }} />
               <button type="button" className="timeline-add" onClick={addArrangementClip}>+ Section</button>
               {clips.map((clip) => (
                 <div
                   key={clip.id}
                   className={clip.kind === "audio" ? "arrangement-clip audio-clip" : "arrangement-clip"}
-                  style={{ left: clip.startBeat * BEAT_WIDTH + 4, width: clip.lengthBeats * BEAT_WIDTH - 8 }}
+                  style={{
+                    left: clip.startBeat * BEAT_WIDTH + 4,
+                    width: clip.lengthBeats * BEAT_WIDTH - 8,
+                    top: Math.max(8, tracks.findIndex((track) => track.id === clip.trackId) * 88 + 8),
+                  }}
                   onPointerDown={(event) => beginAudioClipDrag(event, clip, "move")}
                   onPointerMove={continueAudioClipDrag}
                   onPointerUp={() => { audioClipDragRef.current = null; }}
