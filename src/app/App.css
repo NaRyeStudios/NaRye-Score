@@ -229,3 +229,8 @@ button { cursor: pointer; }
   }
   .project-controls input { width: 130px; }
 }
+
+
+.project-import-input {
+  display: none;
+}
