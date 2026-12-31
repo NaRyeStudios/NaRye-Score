@@ -42,7 +42,7 @@ export class BasicSynth {
     gain.gain.exponentialRampToValueAtTime(0.22, context.currentTime + 0.02);
 
     oscillator.connect(gain);
-    gain.connect(context.destination);
+    gain.connect(this.output ?? context.destination);
 
     oscillator.start();
 
