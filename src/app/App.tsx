@@ -34,7 +34,7 @@ export default function App() {
   const [beat, setBeat] = useState(0);
   const [activeNote, setActiveNote] = useState<string | null>(null);
   const [selectedNote, setSelectedNote] = useState<string>("C4");
-  const [notes, setNotes] = useState<PianoRollNote[]>([]);
+  const [notes, setNotes] = useState<PianoRollNote[]>([]);\n\n  useEffect(() => {\n    if (!playing) {\n      synth.stopAll();\n      return;\n    }\n\n    const notesAtBeat = notes.filter((note) => note.startBeat === beat);\n    const timers = notesAtBeat.map((note) => {\n      void synth.noteOn(note.note);\n      return window.setTimeout(() => {\n        synth.noteOff(note.note);\n      }, (60_000 / bpm) / 4 * note.durationBeats);\n    });\n\n    return () => {\n      for (const timer of timers) {\n        window.clearTimeout(timer);\n      }\n    };\n  }, [beat, bpm, notes, playing, synth]);
 
   useEffect(() => {
     return transport.subscribe((state) => {
@@ -144,7 +144,7 @@ export default function App() {
         <section className="main-workspace">
           <div className="timeline-header">
             <span>ARRANGEMENT</span>
-            <span>Beat {beat}</span>
+            <span>Beat {beat + 1} / 16</span>
           </div>
 
           <div className="timeline">
