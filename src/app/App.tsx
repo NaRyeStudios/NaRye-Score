@@ -3,6 +3,7 @@ import "./App.css";
 import { Transport } from "../engine/transport";
 import { BasicSynth } from "../instruments/basic-synth";
 import { Mixer, type MixerChannelState } from "../mixer/mixer";
+import { createDefaultPattern, DrumMachine, type DrumPattern, type DrumVoice } from "../drums/drum-machine";
 import {
   createPianoRollNote,
   PIANO_ROLL_NOTES,
@@ -32,6 +33,7 @@ export default function App() {
   const transport = useMemo(() => new Transport(), []);
   const mixer = useMemo(() => new Mixer(), []);
   const synth = useMemo(() => new BasicSynth(), []);
+  const drums = useMemo(() => new DrumMachine(), []);
   const [playing, setPlaying] = useState(false);
   const [bpm, setBpm] = useState(120);
   const [beat, setBeat] = useState(0);
@@ -41,6 +43,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);\n  const [clips, setClips] = useState<ArrangementClip[]>([]);
   const [mixerChannels, setMixerChannels] = useState<MixerChannelState[]>([]);
   const [masterVolume, setMasterVolume] = useState(0.85);
+  const [drumPattern, setDrumPattern] = useState<DrumPattern>(() => createDefaultPattern());
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
@@ -338,9 +341,40 @@ export default function App() {
             </div>
           </section>
 
+          <section className="drum-panel">
+            <div className="instrument-heading">
+              <div><span className="panel-label">DRUM MACHINE</span><strong>NaRye Beat Sequencer</strong></div>
+              <span>16 steps</span>
+            </div>
+            <div className="drum-grid">
+              {(["kick", "snare", "hat"] as DrumVoice[]).map((voice) => (
+                <div className="drum-row" key={voice}>
+                  <strong>{voice.toUpperCase()}</strong>
+                  <div className="drum-steps">
+                    {drumPattern[voice].map((active, index) => (
+                      <button
+                        type="button"
+                        key={index}
+                        className={active ? "drum-step active" : "drum-step"}
+                        data-current={beat === index && playing ? "true" : "false"}
+                        aria-label={voice + " step " + (index + 1)}
+                        onClick={() => setDrumPattern((current) => ({
+                          ...current,
+                          [voice]: current[voice].map((value, step) => step === index ? !value : value),
+                        }))}
+                      >
+                        {index + 1}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
           <section className="mixer-panel">\n            <div className="instrument-heading"><div><span className="panel-label">MIXER</span><strong>Channel Strip</strong></div><span>Master</span></div>\n            <div className="mixer-console">\n              {mixerChannels.map((channel) => <div className="mixer-channel" key={channel.id}>\n                <strong>{channel.name}</strong>\n                <input type="range" min="0" max="1" step="0.01" value={channel.volume} onChange={(e) => mixer.setVolume(channel.id, Number(e.target.value))} aria-label={channel.name + " volume"} />\n                <span>{Math.round(channel.volume * 100)}%</span>\n                <input type="range" min="-1" max="1" step="0.01" value={channel.pan} onChange={(e) => mixer.setPan(channel.id, Number(e.target.value))} aria-label={channel.name + " pan"} />\n                <span>{channel.pan === 0 ? "Center" : channel.pan < 0 ? "L " + Math.round(Math.abs(channel.pan) * 100) : "R " + Math.round(channel.pan * 100)}</span>\n                <div className="mixer-buttons"><button type="button" className={channel.muted ? "active" : ""} onClick={() => mixer.setMuted(channel.id, !channel.muted)}>M</button><button type="button" className={channel.solo ? "active" : ""} onClick={() => mixer.setSolo(channel.id, !channel.solo)}>S</button></div>\n              </div>)}\n              <div className="mixer-channel master-channel"><strong>MASTER</strong><input type="range" min="0" max="1" step="0.01" value={masterVolume} onChange={(e) => mixer.setMasterVolume(Number(e.target.value))} aria-label="Master volume" /><span>{Math.round(masterVolume * 100)}%</span><span>Output</span></div>\n            </div>\n          </section>\n\n          <div className="lower-panel">
             <div className="panel-card"><span className="panel-label">MIXER</span><span>Volume • Pan • Mute • Solo • Master</span></div>
-            <div className="panel-card"><span className="panel-label">DRUMS</span><span>Step sequencer coming next</span></div>
+            <div className="panel-card"><span className="panel-label">DRUMS</span><span>16-step kick • snare • hat sequencer</span></div>
             <div className="panel-card"><span className="panel-label">PROJECT</span><span>{notes.length} MIDI notes • {clips.length} arrangement section{clips.length === 1 ? "" : "s"}</span></div>
           </div>
         </section>
