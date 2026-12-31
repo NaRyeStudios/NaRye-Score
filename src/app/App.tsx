@@ -123,6 +123,136 @@ export default function App() {
     };
   }, [transport, synth, mixer]);
 
+  const buildProject = (): SavedProject => ({
+    version: 1,
+    name: projectName,
+    bpm,
+    notes,
+    tracks,
+    clips: clips.map((clip) => ({
+      id: clip.id,
+      name: clip.name,
+      startBeat: clip.startBeat,
+      lengthBeats: clip.lengthBeats,
+      kind: clip.kind,
+      trackId: clip.trackId,
+      ...(clip.kind === "audio" ? { audioKey: clip.id } : {}),
+    })),
+    drumPattern,
+    mixer: { channels: mixerChannels, masterVolume },
+  });
+
+  const saveCurrentProject = async () => {
+    const project = buildProject();
+    for (const clip of clips.filter((item) => item.kind === "audio" && item.audioUrl)) {
+      try {
+        const response = await fetch(clip.audioUrl!);
+        await saveAudioTake(clip.id, await response.blob());
+      } catch {
+        // Keep project metadata saveable if a previous audio blob is unavailable.
+      }
+    }
+    saveProject(project);
+    setProjectMessage("Saved in this browser");
+  };
+
+  const applyProject = async (saved: SavedProject, message: string) => {
+    setProjectName(saved.name);
+    setBpm(saved.bpm);
+    transport.setBpm(saved.bpm);
+    setNotes(saved.notes as PianoRollNote[]);
+    setDrumPattern(saved.drumPattern as DrumPattern);
+    setTracks(saved.tracks ?? tracks);
+    setMasterVolume(saved.mixer.masterVolume);
+
+    for (const channel of saved.mixer.channels) {
+      mixer.addChannel(channel.id, channel.name);
+      mixer.setVolume(channel.id, channel.volume);
+      mixer.setPan(channel.id, channel.pan);
+      mixer.setMuted(channel.id, channel.muted);
+      mixer.setSolo(channel.id, channel.solo);
+      mixer.setFilterFrequency(channel.id, channel.effects.filterFrequency);
+      mixer.setDelayMix(channel.id, channel.effects.delayMix);
+      mixer.setReverbMix(channel.id, channel.effects.reverbMix);
+    }
+
+    const restored = await Promise.all(saved.clips.map(async (clip) => ({
+      ...clip,
+      trackId: clip.trackId ?? (clip.kind === "audio" ? "vocal-1" : "synth-1"),
+      audioUrl: clip.kind === "audio" && clip.audioKey ? await loadAudioTake(clip.audioKey) : undefined,
+    })));
+
+    setClips(restored);
+    const vocal = restored.find((clip) => clip.kind === "audio");
+    setRecordingClipId(vocal?.id ?? null);
+    setRecordingUrl(vocal?.audioUrl ?? null);
+    setRecording(vocal?.audioUrl ? "recorded" : "idle");
+    setProjectMessage(message);
+  };
+
+  const loadSavedProject = async () => {
+    const saved = loadProject();
+    if (!saved) {
+      setProjectMessage("No saved project found");
+      return;
+    }
+    await applyProject(saved, "Loaded from this browser");
+  };
+
+  const exportProject = async () => {
+    const project = buildProject();
+    const audio = [];
+
+    for (const clip of clips.filter((item) => item.kind === "audio" && item.audioUrl)) {
+      const response = await fetch(clip.audioUrl!);
+      const blob = await response.blob();
+      audio.push({
+        key: clip.id,
+        mimeType: blob.type || "audio/webm",
+        dataUrl: await blobToDataUrl(blob),
+      });
+    }
+
+    const bundle: ExportedProject = { ...project, audio };
+    const blob = new Blob([JSON.stringify(bundle)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = (projectName || "narye-score-project").replace(/[^a-z0-9-_]+/gi, "-") + ".naryescore.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setProjectMessage("Project exported");
+  };
+
+  const importProject = async (file: File) => {
+    try {
+      const bundle = JSON.parse(await file.text()) as ExportedProject;
+      if (bundle.version !== 1 || !bundle.name || !Array.isArray(bundle.clips) || !Array.isArray(bundle.tracks ?? [])) {
+        throw new Error("This is not a valid NaRye Score project.");
+      }
+
+      for (const item of bundle.audio ?? []) {
+        await saveAudioTake(item.key, await dataUrlToBlob(item.dataUrl, item.mimeType));
+      }
+
+      const saved: SavedProject = {
+        version: 1,
+        name: bundle.name,
+        bpm: bundle.bpm,
+        notes: bundle.notes,
+        tracks: bundle.tracks,
+        clips: bundle.clips,
+        drumPattern: bundle.drumPattern,
+        mixer: bundle.mixer,
+      };
+
+      saveProject(saved);
+      await applyProject(saved, "Project imported");
+    } catch (error) {
+      setProjectMessage(error instanceof Error ? error.message : "Import failed");
+    }
+  };
+
   const toggleRecording = async () => {
     setRecordingError(null);
 
