@@ -5,6 +5,7 @@ import { BasicSynth } from "../instruments/basic-synth";
 import { Mixer, type MixerChannelState } from "../mixer/mixer";
 import { createDefaultPattern, DrumMachine, type DrumPattern, type DrumVoice } from "../drums/drum-machine";
 import { createPianoRollNote, PIANO_ROLL_NOTES, type PianoRollNote } from "../piano-roll/piano-roll";
+import { AudioRecorder } from "../recording/audio-recorder";
 
 const PIANO_KEYS = [
   "C4","C#4","D4","D#4","E4","F4","F#4","G4","G#4","A4","A#4","B4","C5",
@@ -24,6 +25,7 @@ export default function App() {
   const mixer = useMemo(() => new Mixer(), []);
   const synth = useMemo(() => new BasicSynth(), []);
   const drums = useMemo(() => new DrumMachine(), []);
+  const recorder = useMemo(() => new AudioRecorder(), []);
 
   const [playing, setPlaying] = useState(false);
   const [bpm, setBpm] = useState(120);
@@ -36,6 +38,9 @@ export default function App() {
   const [mixerChannels, setMixerChannels] = useState<MixerChannelState[]>([]);
   const [masterVolume, setMasterVolume] = useState(0.85);
   const [drumPattern, setDrumPattern] = useState<DrumPattern>(() => createDefaultPattern());
+  const [recording, setRecording] = useState<"idle" | "recording" | "recorded">("idle");
+  const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
 
   const dragRef = useRef<{
     id: string;
@@ -92,8 +97,34 @@ export default function App() {
       transport.dispose();
       synth.stopAll();
       mixer.dispose();
+      recorder.dispose();
     };
   }, [transport, synth, mixer]);
+
+  const toggleRecording = async () => {
+    setRecordingError(null);
+
+    if (recording === "recording") {
+      try {
+        const url = await recorder.stop();
+        setRecordingUrl(url);
+        setRecording("recorded");
+      } catch (error) {
+        setRecordingError(error instanceof Error ? error.message : "Recording failed.");
+        setRecording("idle");
+      }
+      return;
+    }
+
+    try {
+      setRecordingUrl(null);
+      await recorder.start();
+      setRecording("recording");
+    } catch (error) {
+      setRecordingError("Microphone access was denied or is unavailable.");
+      setRecording("idle");
+    }
+  };
 
   const togglePlayback = async () => {
     if (playing) transport.stop();
@@ -330,6 +361,22 @@ export default function App() {
                 ><span>{note.replace(/4|5/, "")}</span></button>
               ))}
             </div>
+          </section>
+
+          <section className="recording-panel">
+            <div className="instrument-heading">
+              <div><span className="panel-label">AUDIO RECORDING</span><strong>NaRye Vocal Track</strong></div>
+              <span>{recording === "recording" ? "Recording…" : recording === "recorded" ? "Take ready" : "Ready"}</span>
+            </div>
+            <div className="recording-controls">
+              <button type="button" className={recording === "recording" ? "record-button active" : "record-button"} onClick={() => void toggleRecording()}>
+                {recording === "recording" ? "■ Stop Recording" : "● Record"}
+              </button>
+              {recordingUrl && <audio controls src={recordingUrl} />}
+              {recordingUrl && <a className="download-take" href={recordingUrl} download="narye-score-take.webm">Save Take</a>}
+            </div>
+            {recordingError && <p className="recording-error">{recordingError}</p>}
+            <p className="recording-help">Tap Record and allow microphone access. Your take stays in this browser session until you save it.</p>
           </section>
 
           <section className="drum-panel">
