@@ -18,6 +18,8 @@ type ArrangementClip = {
   name: string;
   startBeat: number;
   lengthBeats: number;
+  kind: "section" | "audio";
+  audioUrl?: string;
 };
 
 export default function App() {
@@ -41,6 +43,8 @@ export default function App() {
   const [recording, setRecording] = useState<"idle" | "recording" | "recorded">("idle");
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [recordingClipId, setRecordingClipId] = useState<string | null>(null);
+  const audioClipDragRef = useRef<{ id: string; mode: "move" | "resize"; startX: number; startBeat: number; startLength: number } | null>(null);
 
   const dragRef = useRef<{
     id: string;
@@ -109,6 +113,9 @@ export default function App() {
         const url = await recorder.stop();
         setRecordingUrl(url);
         setRecording("recorded");
+        const clipId = crypto.randomUUID();
+        setRecordingClipId(clipId);
+        setClips((current) => [...current, { id: clipId, name: "Vocal Take 1", startBeat: 0, lengthBeats: 4, kind: "audio", audioUrl: url }]);
       } catch (error) {
         setRecordingError(error instanceof Error ? error.message : "Recording failed.");
         setRecording("idle");
@@ -207,12 +214,39 @@ export default function App() {
       name: "Section " + (current.length + 1),
       startBeat,
       lengthBeats: 4,
+      kind: "section",
     }]);
   };
 
   const removeArrangementClip = (id: string) => {
     setClips((current) => current.filter((clip) => clip.id !== id));
   };
+  const beginAudioClipDrag = (event: React.PointerEvent<HTMLDivElement>, clip: ArrangementClip, mode: "move" | "resize") => {
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    audioClipDragRef.current = {
+      id: clip.id,
+      mode,
+      startX: event.clientX,
+      startBeat: clip.startBeat,
+      startLength: clip.lengthBeats,
+    };
+  };
+
+  const continueAudioClipDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = audioClipDragRef.current;
+    if (!drag) return;
+    const deltaBeats = Math.round((event.clientX - drag.startX) / BEAT_WIDTH);
+
+    setClips((current) => current.map((clip) => {
+      if (clip.id !== drag.id) return clip;
+      if (drag.mode === "move") {
+        return { ...clip, startBeat: Math.max(0, Math.min(GRID_BEATS - clip.lengthBeats, drag.startBeat + deltaBeats)) };
+      }
+      return { ...clip, lengthBeats: Math.max(1, Math.min(GRID_BEATS - clip.startBeat, drag.startLength + deltaBeats)) };
+    }));
+  };
+
 
   return (
     <main className="narye-app">
@@ -255,16 +289,32 @@ export default function App() {
               <div className="timeline-playhead" style={{ left: beat * BEAT_WIDTH }} />
               <button type="button" className="timeline-add" onClick={addArrangementClip}>+ Section</button>
               {clips.map((clip) => (
-                <button
-                  type="button"
+                <div
                   key={clip.id}
-                  className="arrangement-clip"
+                  className={clip.kind === "audio" ? "arrangement-clip audio-clip" : "arrangement-clip"}
                   style={{ left: clip.startBeat * BEAT_WIDTH + 4, width: clip.lengthBeats * BEAT_WIDTH - 8 }}
+                  onPointerDown={(event) => beginAudioClipDrag(event, clip, "move")}
+                  onPointerMove={continueAudioClipDrag}
+                  onPointerUp={() => { audioClipDragRef.current = null; }}
+                  onPointerCancel={() => { audioClipDragRef.current = null; }}
                   onDoubleClick={() => removeArrangementClip(clip.id)}
-                  title="Double-click to remove"
+                  title={clip.kind === "audio" ? "Drag to move • drag handle to resize • double-click to remove" : "Double-click to remove"}
                 >
-                  <strong>{clip.name}</strong><span>Double-click to remove</span>
-                </button>
+                  <strong>{clip.name}</strong>
+                  <span>{clip.kind === "audio" ? "Recorded audio" : "Double-click to remove"}</span>
+                  {clip.audioUrl && <audio className="timeline-audio" controls src={clip.audioUrl} />}
+                  {clip.kind === "audio" && (
+                    <button
+                      type="button"
+                      className="clip-resize-handle"
+                      aria-label="Resize recorded audio clip"
+                      onPointerDown={(event) => beginAudioClipDrag(event, clip, "resize")}
+                      onPointerMove={continueAudioClipDrag}
+                      onPointerUp={() => { audioClipDragRef.current = null; }}
+                      onPointerCancel={() => { audioClipDragRef.current = null; }}
+                    />
+                  )}
+                </div>
               ))}
               {!clips.length && (
                 <div className="timeline-empty">
@@ -442,7 +492,7 @@ export default function App() {
           <div className="lower-panel">
             <div className="panel-card"><span className="panel-label">AUDIO</span><span>Synth + drum engine routed through the mixer</span></div>
             <div className="panel-card"><span className="panel-label">EFFECTS</span><span>Filter • Delay • Reverb per channel</span></div>
-            <div className="panel-card"><span className="panel-label">PROJECT</span><span>{notes.length} MIDI notes • {clips.length} arrangement section{clips.length === 1 ? "" : "s"}</span></div>
+            <div className="panel-card"><span className="panel-label">PROJECT</span><span>{notes.length} MIDI notes • {clips.length} arrangement clip{clips.length === 1 ? "" : "s"}{recordingClipId ? " • Vocal take loaded" : ""}</span></div>
           </div>
         </section>
       </section>
