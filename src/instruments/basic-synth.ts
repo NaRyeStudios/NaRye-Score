@@ -21,7 +21,7 @@ type Voice = {
   gain: GainNode;
 };
 
-export class BasicSynth {
+export class BasicSynth {\n  private output: AudioNode | null = null;\n\n  setOutput(output: AudioNode): void {\n    this.output = output;\n  }
   private voices = new Map<string, Voice>();
 
   async noteOn(note: string): Promise<void> {
