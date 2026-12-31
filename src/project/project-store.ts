@@ -83,3 +83,53 @@ export function loadProject(): SavedProject | null {
 export function clearSavedProject(): void {
   localStorage.removeItem(PROJECT_KEY);
 }
+
+
+export type ExportedProject = SavedProject & {
+  audio: Array<{ key: string; mimeType: string; dataUrl: string }>;
+};
+
+export async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function dataUrlToBlob(dataUrl: string, mimeType: string): Promise<Blob> {
+  const response = await fetch(dataUrl);
+  const buffer = await response.arrayBuffer();
+  return new Blob([buffer], { type: mimeType });
+}
+
+export async function exportProjectBundle(project: SavedProject, audioClips: Array<{ key: string; url: string }>): Promise<ExportedProject> {
+  const audio = [];
+  for (const clip of audioClips) {
+    const response = await fetch(clip.url);
+    const blob = await response.blob();
+    audio.push({
+      key: clip.key,
+      mimeType: blob.type || "audio/webm",
+      dataUrl: await blobToDataUrl(blob),
+    });
+  }
+  return { ...project, audio };
+}
+
+export async function importProjectBundle(bundle: ExportedProject): Promise<void> {
+  for (const item of bundle.audio ?? []) {
+    const blob = await dataUrlToBlob(item.dataUrl, item.mimeType);
+    await saveAudioTake(item.key, blob);
+  }
+  saveProject({
+    version: 1,
+    name: bundle.name,
+    bpm: bundle.bpm,
+    notes: bundle.notes,
+    clips: bundle.clips,
+    drumPattern: bundle.drumPattern,
+    mixer: bundle.mixer,
+  });
+}
