@@ -465,6 +465,15 @@ export default function App() {
             </div>
             <div className="timeline-track" style={{ height: Math.max(250, tracks.length * 88) }}>
               <div className="timeline-playhead" style={{ left: beat * BEAT_WIDTH }} />
+              {tracks.map((track, index) => (
+                <div
+                  key={track.id}
+                  className="timeline-track-row"
+                  style={{ top: index * 88, height: 88 }}
+                >
+                  <span>{track.name}</span>
+                </div>
+              ))}
               <button type="button" className="timeline-add" onClick={addArrangementClip}>+ Section</button>
               {clips.map((clip) => (
                 <div
