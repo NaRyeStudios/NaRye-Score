@@ -93,7 +93,7 @@ export class Transport {
     this.timer = window.setInterval(() => {
       this.state = {
         ...this.state,
-        beat: this.state.beat + 1,
+        beat: (this.state.beat + 1) % 16,
       };
 
       this.emit();
