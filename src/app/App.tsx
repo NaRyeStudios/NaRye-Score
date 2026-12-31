@@ -62,6 +62,8 @@ export default function App() {
   const [projectMessage, setProjectMessage] = useState("Not saved");
   const audioClipDragRef = useRef<{ id: string; mode: "move" | "resize"; startX: number; startBeat: number; startLength: number } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const audioSourcesRef = useRef<Map<string, MediaElementAudioSourceNode>>(new Map());
 
   const dragRef = useRef<{
     id: string;
@@ -97,6 +99,10 @@ export default function App() {
   useEffect(() => {
     if (!playing) {
       synth.stopAll();
+      audioElementsRef.current.forEach((audio) => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
       return;
     }
 
@@ -111,8 +117,26 @@ export default function App() {
 
     void drums.triggerPattern(drumPattern, beat);
 
+    const secondsPerBeat = 60_000 / bpm / 4;
+    const currentAudioClips = clips.filter((clip) => clip.kind === "audio" && clip.audioUrl);
+    currentAudioClips.forEach((clip) => {
+      const audio = audioElementsRef.current.get(clip.id);
+      if (!audio) return;
+      const inside = beat >= clip.startBeat && beat < clip.startBeat + clip.lengthBeats;
+      if (inside) {
+        const expectedTime = Math.max(0, (beat - clip.startBeat) * secondsPerBeat / 1000);
+        if (audio.paused || Math.abs(audio.currentTime - expectedTime) > 0.35) {
+          audio.currentTime = expectedTime;
+        }
+        void audio.play().catch(() => undefined);
+      } else {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+    });
+
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [beat, bpm, drumPattern, notes, playing, synth, drums]);
+  }, [beat, bpm, drumPattern, notes, playing, synth, drums, clips]);
 
   useEffect(() => {
     return () => {
@@ -120,6 +144,9 @@ export default function App() {
       synth.stopAll();
       mixer.dispose();
       recorder.dispose();
+      audioSourcesRef.current.forEach((source) => source.disconnect());
+      audioSourcesRef.current.clear();
+      audioElementsRef.current.clear();
     };
   }, [transport, synth, mixer]);
 
@@ -250,6 +277,21 @@ export default function App() {
       await applyProject(saved, "Project imported");
     } catch (error) {
       setProjectMessage(error instanceof Error ? error.message : "Import failed");
+    }
+  };
+
+  const registerAudioElement = (clip: ArrangementClip, element: HTMLAudioElement | null) => {
+    if (!element) {
+      audioElementsRef.current.delete(clip.id);
+      return;
+    }
+
+    audioElementsRef.current.set(clip.id, element);
+
+    if (!audioSourcesRef.current.has(clip.id)) {
+      const source = getAudioContext().createMediaElementSource(element);
+      source.connect(mixer.getChannelInput(clip.trackId));
+      audioSourcesRef.current.set(clip.id, source);
     }
   };
 
@@ -493,7 +535,15 @@ export default function App() {
                 >
                   <strong>{clip.name}</strong>
                   <span>{clip.kind === "audio" ? "Recorded audio" : "Double-click to remove"}</span>
-                  {clip.audioUrl && <audio className="timeline-audio" controls src={clip.audioUrl} />}
+                  {clip.audioUrl && (
+                    <audio
+                      ref={(element) => registerAudioElement(clip, element)}
+                      className="timeline-audio"
+                      controls
+                      src={clip.audioUrl}
+                      preload="auto"
+                    />
+                  )}
                   {clip.kind === "audio" && (
                     <button
                       type="button"
