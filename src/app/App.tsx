@@ -4,47 +4,39 @@ import { Transport } from "../engine/transport";
 import { BasicSynth } from "../instruments/basic-synth";
 import { Mixer, type MixerChannelState } from "../mixer/mixer";
 import { createDefaultPattern, DrumMachine, type DrumPattern, type DrumVoice } from "../drums/drum-machine";
-import {
-  createPianoRollNote,
-  PIANO_ROLL_NOTES,
-  type PianoRollNote,
-} from "../piano-roll/piano-roll";
+import { createPianoRollNote, PIANO_ROLL_NOTES, type PianoRollNote } from "../piano-roll/piano-roll";
 
 const PIANO_KEYS = [
-  { note: "C4", label: "C" },
-  { note: "C#4", label: "C#" },
-  { note: "D4", label: "D" },
-  { note: "D#4", label: "D#" },
-  { note: "E4", label: "E" },
-  { note: "F4", label: "F" },
-  { note: "F#4", label: "F#" },
-  { note: "G4", label: "G" },
-  { note: "G#4", label: "G#" },
-  { note: "A4", label: "A" },
-  { note: "A#4", label: "A#" },
-  { note: "B4", label: "B" },
-  { note: "C5", label: "C" },
+  "C4","C#4","D4","D#4","E4","F4","F#4","G4","G#4","A4","A#4","B4","C5",
 ];
-
 const GRID_BEATS = 16;
-const BEAT_WIDTH = 52;\n\ntype ArrangementClip = {\n  id: string;\n  name: string;\n  startBeat: number;\n  lengthBeats: number;\n};
+const BEAT_WIDTH = 52;
+
+type ArrangementClip = {
+  id: string;
+  name: string;
+  startBeat: number;
+  lengthBeats: number;
+};
 
 export default function App() {
   const transport = useMemo(() => new Transport(), []);
   const mixer = useMemo(() => new Mixer(), []);
   const synth = useMemo(() => new BasicSynth(), []);
   const drums = useMemo(() => new DrumMachine(), []);
+
   const [playing, setPlaying] = useState(false);
   const [bpm, setBpm] = useState(120);
   const [beat, setBeat] = useState(0);
   const [activeNote, setActiveNote] = useState<string | null>(null);
-  const [selectedNote, setSelectedNote] = useState<string>("C4");
+  const [selectedNote, setSelectedNote] = useState("C4");
   const [notes, setNotes] = useState<PianoRollNote[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);\n  const [clips, setClips] = useState<ArrangementClip[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [clips, setClips] = useState<ArrangementClip[]>([]);
   const [mixerChannels, setMixerChannels] = useState<MixerChannelState[]>([]);
   const [masterVolume, setMasterVolume] = useState(0.85);
   const [drumPattern, setDrumPattern] = useState<DrumPattern>(() => createDefaultPattern());
-  const gridRef = useRef<HTMLDivElement>(null);
+
   const dragRef = useRef<{
     id: string;
     mode: "move" | "resize";
@@ -56,19 +48,16 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
-    if (!playing) {
-      synth.stopAll();
-      return;
-    }
+    mixer.addChannel("synth-1", "Synth");
+    mixer.addChannel("drums-1", "Drums");
+    synth.setOutput(mixer.getChannelInput("synth-1"));
+    drums.setOutput(mixer.getChannelInput("drums-1"));
 
-    const notesAtBeat = notes.filter((note) => note.startBeat === beat);
-    const timers = notesAtBeat.map((note) => {
-      void synth.noteOn(note.note);
-      return window.setTimeout(() => synth.noteOff(note.note), (60_000 / bpm) / 4 * note.durationBeats);
+    return mixer.subscribe((states, master) => {
+      setMixerChannels(states);
+      setMasterVolume(master);
     });
-
-    void drums.triggerPattern(drumPattern, beat);\n\n    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [beat, bpm, notes, playing, synth]);
+  }, [drums, mixer, synth]);
 
   useEffect(() => {
     return transport.subscribe((state) => {
@@ -79,11 +68,32 @@ export default function App() {
   }, [transport]);
 
   useEffect(() => {
+    if (!playing) {
+      synth.stopAll();
+      return;
+    }
+
+    const notesAtBeat = notes.filter((note) => note.startBeat === beat);
+    const timers = notesAtBeat.map((note) => {
+      void synth.noteOn(note.note);
+      return window.setTimeout(
+        () => synth.noteOff(note.note),
+        (60_000 / bpm) / 4 * note.durationBeats,
+      );
+    });
+
+    void drums.triggerPattern(drumPattern, beat);
+
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [beat, bpm, drumPattern, notes, playing, synth, drums]);
+
+  useEffect(() => {
     return () => {
       transport.dispose();
       synth.stopAll();
-      mixer.dispose();\n    };
-  }, [transport, synth, drums, mixer]);
+      mixer.dispose();
+    };
+  }, [transport, synth, mixer]);
 
   const togglePlayback = async () => {
     if (playing) transport.stop();
@@ -99,12 +109,11 @@ export default function App() {
 
   const releaseNote = (note: string) => {
     synth.noteOff(note);
-    setActiveNote((current) => (current === note ? null : current));
+    setActiveNote((current) => current === note ? null : current);
   };
 
   const addPianoRollNote = (note: string, startBeat: number) => {
-    const occupied = notes.some((item) => item.note === note && item.startBeat === startBeat);
-    if (occupied) return;
+    if (notes.some((item) => item.note === note && item.startBeat === startBeat)) return;
     const newNote = createPianoRollNote(note, startBeat);
     setNotes((current) => [...current, newNote]);
     setSelectedId(newNote.id);
@@ -113,7 +122,7 @@ export default function App() {
 
   const removePianoRollNote = (id: string) => {
     setNotes((current) => current.filter((note) => note.id !== id));
-    setSelectedId((current) => (current === id ? null : current));
+    setSelectedId((current) => current === id ? null : current);
   };
 
   const updateNote = (id: string, changes: Partial<PianoRollNote>) => {
@@ -143,7 +152,6 @@ export default function App() {
   const continueNoteDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
-
     const deltaBeats = Math.round((event.clientX - drag.startX) / BEAT_WIDTH);
     const deltaRows = Math.round((event.clientY - drag.startY) / 28);
 
@@ -159,35 +167,41 @@ export default function App() {
     }
   };
 
-  const endNoteDrag = () => {
-    dragRef.current = null;
+  const selected = notes.find((note) => note.id === selectedId) ?? null;
+
+  const addArrangementClip = () => {
+    const startBeat = clips.length * 4;
+    setClips((current) => [...current, {
+      id: crypto.randomUUID(),
+      name: "Section " + (current.length + 1),
+      startBeat,
+      lengthBeats: 4,
+    }]);
   };
 
-  const selected = notes.find((note) => note.id === selectedId) ?? null;\n\n  const addArrangementClip = () => {\n    const clip: ArrangementClip = {\n      id: crypto.randomUUID(),\n      name: `Synth ${clips.length + 1}`,\n      startBeat: clips.length * 4,\n      lengthBeats: 4,\n    };\n    setClips((current) => [...current, clip]);\n  };\n\n  const removeArrangementClip = (id: string) => {\n    setClips((current) => current.filter((clip) => clip.id !== id));\n  };
+  const removeArrangementClip = (id: string) => {
+    setClips((current) => current.filter((clip) => clip.id !== id));
+  };
 
   return (
     <main className="narye-app">
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">N</span>
-          <div>
-            <h1>NaRye Score</h1>
-            <span>Music Creation Studio</span>
-          </div>
+          <div><h1>NaRye Score</h1><span>Music Creation Studio</span></div>
         </div>
 
         <div className="transport">
-          <button type="button" aria-label="Reset" onClick={() => transport.stop()}>■</button>
-          <button type="button" className="play-button" aria-label={playing ? "Pause" : "Play"} onClick={togglePlayback}>
+          <button type="button" onClick={() => transport.stop()} aria-label="Stop">■</button>
+          <button type="button" className="play-button" onClick={togglePlayback} aria-label={playing ? "Pause" : "Play"}>
             {playing ? "❚❚" : "▶"}
           </button>
-          <button type="button" aria-label="Decrease BPM" onClick={() => changeBpm(-5)}>−</button>
-          <button type="button" aria-label="Increase BPM" onClick={() => changeBpm(5)}>+</button>
+          <button type="button" onClick={() => changeBpm(-5)} aria-label="Decrease BPM">−</button>
+          <button type="button" onClick={() => changeBpm(5)} aria-label="Increase BPM">+</button>
         </div>
 
         <div className="project-status">
-          <span>{bpm} BPM</span>
-          <span>4/4</span>
+          <span>{bpm} BPM</span><span>4/4</span>
           <span>{String(Math.floor(beat / 4) + 1).padStart(2, "0")}:{String((beat % 4) + 1).padStart(2, "0")}</span>
         </div>
       </header>
@@ -196,43 +210,50 @@ export default function App() {
         <aside className="sidebar">
           <div className="panel-heading">TRACKS</div>
           <button type="button" className="add-track">+ Add Track</button>
-          <div className="track-placeholder">
-            <strong>Track 1</strong>
-            <span>Basic Synth</span>
-          </div>
+          <div className="track-placeholder"><strong>Track 1</strong><span>Basic Synth + Drums</span></div>
         </aside>
 
         <section className="main-workspace">
-          <div className="timeline-header">
-            <span>ARRANGEMENT</span>
-            <span>Beat {beat + 1} / 16</span>
-          </div>
+          <div className="timeline-header"><span>ARRANGEMENT</span><span>Step {beat + 1} / 16</span></div>
 
           <div className="timeline">
-            <div className="timeline-empty">
-              <strong>{playing ? "Transport is running." : "Your studio is ready."}</strong>
-              <span>{playing ? "The playback clock is active." : "Edit MIDI notes below."}</span>
+            <div className="timeline-ruler">
+              {Array.from({ length: GRID_BEATS }, (_, index) => <span key={index}>{index + 1}</span>)}
+            </div>
+            <div className="timeline-track">
+              <div className="timeline-playhead" style={{ left: beat * BEAT_WIDTH }} />
+              <button type="button" className="timeline-add" onClick={addArrangementClip}>+ Section</button>
+              {clips.map((clip) => (
+                <button
+                  type="button"
+                  key={clip.id}
+                  className="arrangement-clip"
+                  style={{ left: clip.startBeat * BEAT_WIDTH + 4, width: clip.lengthBeats * BEAT_WIDTH - 8 }}
+                  onDoubleClick={() => removeArrangementClip(clip.id)}
+                  title="Double-click to remove"
+                >
+                  <strong>{clip.name}</strong><span>Double-click to remove</span>
+                </button>
+              ))}
+              {!clips.length && (
+                <div className="timeline-empty">
+                  <strong>{playing ? "Transport is running." : "Your studio is ready."}</strong>
+                  <span>Add arrangement sections or edit MIDI below.</span>
+                </div>
+              )}
             </div>
           </div>
 
           <section className="piano-roll-panel">
             <div className="instrument-heading">
-              <div>
-                <span className="panel-label">PIANO ROLL</span>
-                <strong>Basic Synth MIDI Editor</strong>
-              </div>
+              <div><span className="panel-label">PIANO ROLL</span><strong>Basic Synth MIDI Editor</strong></div>
               <span>{notes.length} note{notes.length === 1 ? "" : "s"}</span>
             </div>
 
             <div className="piano-roll">
               <div className="piano-roll-labels">
                 {PIANO_ROLL_NOTES.map((note) => (
-                  <button
-                    key={note}
-                    type="button"
-                    className={selectedNote === note ? "roll-note-label selected" : "roll-note-label"}
-                    onClick={() => setSelectedNote(note)}
-                  >
+                  <button key={note} type="button" className={selectedNote === note ? "roll-note-label selected" : "roll-note-label"} onClick={() => setSelectedNote(note)}>
                     {note}
                   </button>
                 ))}
@@ -240,7 +261,6 @@ export default function App() {
 
               <div
                 className="piano-roll-grid"
-                ref={gridRef}
                 onPointerDown={(event) => {
                   if (event.target !== event.currentTarget) return;
                   const rect = event.currentTarget.getBoundingClientRect();
@@ -252,27 +272,20 @@ export default function App() {
                 <div className="playhead" style={{ left: beat * BEAT_WIDTH }} />
                 {PIANO_ROLL_NOTES.map((note) => (
                   <div className="roll-row" key={note}>
-                    {Array.from({ length: GRID_BEATS }, (_, index) => (
-                      <div className="roll-cell" key={index} />
-                    ))}
+                    {Array.from({ length: GRID_BEATS }, (_, index) => <div className="roll-cell" key={index} />)}
                   </div>
                 ))}
-
                 {notes.map((note) => {
                   const row = PIANO_ROLL_NOTES.indexOf(note.note as (typeof PIANO_ROLL_NOTES)[number]);
                   return (
                     <div
                       key={note.id}
                       className={selectedId === note.id ? "midi-note selected" : "midi-note"}
-                      style={{
-                        left: note.startBeat * BEAT_WIDTH + 2,
-                        top: row * 28 + 3,
-                        width: Math.max(BEAT_WIDTH - 4, note.durationBeats * BEAT_WIDTH - 4),
-                      }}
+                      style={{ left: note.startBeat * BEAT_WIDTH + 2, top: row * 28 + 3, width: Math.max(BEAT_WIDTH - 4, note.durationBeats * BEAT_WIDTH - 4) }}
                       onPointerDown={(event) => beginNoteDrag(event, note, "move")}
                       onPointerMove={continueNoteDrag}
-                      onPointerUp={endNoteDrag}
-                      onPointerCancel={endNoteDrag}
+                      onPointerUp={() => { dragRef.current = null; }}
+                      onPointerCancel={() => { dragRef.current = null; }}
                       onDoubleClick={() => removePianoRollNote(note.id)}
                     >
                       <span>{note.note}</span>
@@ -282,8 +295,8 @@ export default function App() {
                         aria-label="Resize note"
                         onPointerDown={(event) => beginNoteDrag(event, note, "resize")}
                         onPointerMove={continueNoteDrag}
-                        onPointerUp={endNoteDrag}
-                        onPointerCancel={endNoteDrag}
+                        onPointerUp={() => { dragRef.current = null; }}
+                        onPointerCancel={() => { dragRef.current = null; }}
                       />
                     </div>
                   );
@@ -292,59 +305,36 @@ export default function App() {
             </div>
 
             <div className="note-editor-bar">
-              <span>{selected ? `${selected.note} • Beat ${selected.startBeat + 1} • ${selected.durationBeats} beat${selected.durationBeats === 1 ? "" : "s"}` : "Select a note to edit"}</span>
-              {selected && (
-                <>
-                  <label>
-                    Velocity
-                    <input
-                      type="range"
-                      min="0.1"
-                      max="1"
-                      step="0.05"
-                      value={selected.velocity}
-                      onChange={(event) => updateNote(selected.id, { velocity: Number(event.target.value) })}
-                    />
-                  </label>
-                  <button type="button" onClick={() => removePianoRollNote(selected.id)}>Delete</button>
-                </>
-              )}
+              <span>{selected ? selected.note + " • Step " + (selected.startBeat + 1) + " • " + selected.durationBeats + " step" + (selected.durationBeats === 1 ? "" : "s") : "Select a note to edit"}</span>
+              {selected && <>
+                <label>Velocity <input type="range" min="0.1" max="1" step="0.05" value={selected.velocity} onChange={(e) => updateNote(selected.id, { velocity: Number(e.target.value) })} /></label>
+                <button type="button" onClick={() => removePianoRollNote(selected.id)}>Delete</button>
+              </>}
             </div>
           </section>
 
           <section className="instrument-panel">
             <div className="instrument-heading">
-              <div>
-                <span className="panel-label">INSTRUMENT</span>
-                <strong>NaRye Basic Synth</strong>
-              </div>
-              <span>{activeNote ?? "Ready"}</span>
+              <div><span className="panel-label">INSTRUMENT</span><strong>NaRye Basic Synth</strong></div><span>{activeNote ?? "Ready"}</span>
             </div>
-
             <div className="piano">
-              {PIANO_KEYS.map(({ note, label }) => (
+              {PIANO_KEYS.map((note) => (
                 <button
                   key={note}
                   type="button"
                   className={activeNote === note ? "piano-key active" : "piano-key"}
-                  onPointerDown={(event) => {
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    void playNote(note);
-                  }}
+                  onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); void playNote(note); }}
                   onPointerUp={() => releaseNote(note)}
                   onPointerCancel={() => releaseNote(note)}
                   onPointerLeave={() => releaseNote(note)}
-                >
-                  <span>{label}</span>
-                </button>
+                ><span>{note.replace(/4|5/, "")}</span></button>
               ))}
             </div>
           </section>
 
           <section className="drum-panel">
             <div className="instrument-heading">
-              <div><span className="panel-label">DRUM MACHINE</span><strong>NaRye Beat Sequencer</strong></div>
-              <span>16 steps</span>
+              <div><span className="panel-label">DRUM MACHINE</span><strong>NaRye Beat Sequencer</strong></div><span>16 steps</span>
             </div>
             <div className="drum-grid">
               {(["kick", "snare", "hat"] as DrumVoice[]).map((voice) => (
@@ -357,14 +347,8 @@ export default function App() {
                         key={index}
                         className={active ? "drum-step active" : "drum-step"}
                         data-current={beat === index && playing ? "true" : "false"}
-                        aria-label={voice + " step " + (index + 1)}
-                        onClick={() => setDrumPattern((current) => ({
-                          ...current,
-                          [voice]: current[voice].map((value, step) => step === index ? !value : value),
-                        }))}
-                      >
-                        {index + 1}
-                      </button>
+                        onClick={() => setDrumPattern((current) => ({ ...current, [voice]: current[voice].map((value, step) => step === index ? !value : value) }))}
+                      >{index + 1}</button>
                     ))}
                   </div>
                 </div>
@@ -372,9 +356,45 @@ export default function App() {
             </div>
           </section>
 
-          <section className="mixer-panel">\n            <div className="instrument-heading"><div><span className="panel-label">MIXER</span><strong>Channel Strip</strong></div><span>Master</span></div>\n            <div className="mixer-console">\n              {mixerChannels.map((channel) => <div className="mixer-channel" key={channel.id}>\n                <strong>{channel.name}</strong>\n                <input type="range" min="0" max="1" step="0.01" value={channel.volume} onChange={(e) => mixer.setVolume(channel.id, Number(e.target.value))} aria-label={channel.name + " volume"} />\n                <span>{Math.round(channel.volume * 100)}%</span>\n                <input type="range" min="-1" max="1" step="0.01" value={channel.pan} onChange={(e) => mixer.setPan(channel.id, Number(e.target.value))} aria-label={channel.name + " pan"} />\n                <span>{channel.pan === 0 ? "Center" : channel.pan < 0 ? "L " + Math.round(Math.abs(channel.pan) * 100) : "R " + Math.round(channel.pan * 100)}</span>\n                <div className="mixer-buttons"><button type="button" className={channel.muted ? "active" : ""} onClick={() => mixer.setMuted(channel.id, !channel.muted)}>M</button><button type="button" className={channel.solo ? "active" : ""} onClick={() => mixer.setSolo(channel.id, !channel.solo)}>S</button></div>\n              </div>)}\n              <div className="mixer-channel master-channel"><strong>MASTER</strong><input type="range" min="0" max="1" step="0.01" value={masterVolume} onChange={(e) => mixer.setMasterVolume(Number(e.target.value))} aria-label="Master volume" /><span>{Math.round(masterVolume * 100)}%</span><span>Output</span></div>\n            </div>\n          </section>\n\n          <div className="lower-panel">
-            <div className="panel-card"><span className="panel-label">MIXER</span><span>Volume • Pan • Mute • Solo • Master</span></div>
-            <div className="panel-card"><span className="panel-label">DRUMS</span><span>16-step kick • snare • hat sequencer</span></div>
+          <section className="mixer-panel">
+            <div className="instrument-heading">
+              <div><span className="panel-label">MIXER + EFFECTS</span><strong>Channel Strips</strong></div><span>Master</span>
+            </div>
+            <div className="mixer-console">
+              {mixerChannels.map((channel) => (
+                <div className="mixer-channel" key={channel.id}>
+                  <strong>{channel.name}</strong>
+                  <label>Volume<input type="range" min="0" max="1" step="0.01" value={channel.volume} onChange={(e) => mixer.setVolume(channel.id, Number(e.target.value))} /></label>
+                  <span>{Math.round(channel.volume * 100)}%</span>
+                  <label>Pan<input type="range" min="-1" max="1" step="0.01" value={channel.pan} onChange={(e) => mixer.setPan(channel.id, Number(e.target.value))} /></label>
+                  <span>{channel.pan === 0 ? "Center" : channel.pan < 0 ? "L " + Math.round(Math.abs(channel.pan) * 100) : "R " + Math.round(channel.pan * 100)}</span>
+                  <div className="mixer-buttons">
+                    <button type="button" className={channel.muted ? "active" : ""} onClick={() => mixer.setMuted(channel.id, !channel.muted)}>M</button>
+                    <button type="button" className={channel.solo ? "active" : ""} onClick={() => mixer.setSolo(channel.id, !channel.solo)}>S</button>
+                  </div>
+                  <div className="effects-box">
+                    <span className="effect-title">FX</span>
+                    <label>Filter<input type="range" min="800" max="18000" step="100" value={channel.effects.filterFrequency} onChange={(e) => mixer.setFilterFrequency(channel.id, Number(e.target.value))} /></label>
+                    <span>{Math.round(channel.effects.filterFrequency / 1000 * 10) / 10} kHz</span>
+                    <label>Delay<input type="range" min="0" max="1" step="0.01" value={channel.effects.delayMix} onChange={(e) => mixer.setDelayMix(channel.id, Number(e.target.value))} /></label>
+                    <span>{Math.round(channel.effects.delayMix * 100)}%</span>
+                    <label>Reverb<input type="range" min="0" max="1" step="0.01" value={channel.effects.reverbMix} onChange={(e) => mixer.setReverbMix(channel.id, Number(e.target.value))} /></label>
+                    <span>{Math.round(channel.effects.reverbMix * 100)}%</span>
+                  </div>
+                </div>
+              ))}
+              <div className="mixer-channel master-channel">
+                <strong>MASTER</strong>
+                <label>Output<input type="range" min="0" max="1" step="0.01" value={masterVolume} onChange={(e) => mixer.setMasterVolume(Number(e.target.value))} /></label>
+                <span>{Math.round(masterVolume * 100)}%</span>
+                <span>Final output</span>
+              </div>
+            </div>
+          </section>
+
+          <div className="lower-panel">
+            <div className="panel-card"><span className="panel-label">AUDIO</span><span>Synth + drum engine routed through the mixer</span></div>
+            <div className="panel-card"><span className="panel-label">EFFECTS</span><span>Filter • Delay • Reverb per channel</span></div>
             <div className="panel-card"><span className="panel-label">PROJECT</span><span>{notes.length} MIDI notes • {clips.length} arrangement section{clips.length === 1 ? "" : "s"}</span></div>
           </div>
         </section>
