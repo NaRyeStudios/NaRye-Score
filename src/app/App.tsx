@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { Transport } from "../engine/transport";
 import { BasicSynth } from "../instruments/basic-synth";
@@ -25,6 +25,7 @@ const PIANO_KEYS = [
 ];
 
 const GRID_BEATS = 16;
+const BEAT_WIDTH = 52;
 
 export default function App() {
   const transport = useMemo(() => new Transport(), []);
@@ -34,7 +35,33 @@ export default function App() {
   const [beat, setBeat] = useState(0);
   const [activeNote, setActiveNote] = useState<string | null>(null);
   const [selectedNote, setSelectedNote] = useState<string>("C4");
-  const [notes, setNotes] = useState<PianoRollNote[]>([]);\n\n  useEffect(() => {\n    if (!playing) {\n      synth.stopAll();\n      return;\n    }\n\n    const notesAtBeat = notes.filter((note) => note.startBeat === beat);\n    const timers = notesAtBeat.map((note) => {\n      void synth.noteOn(note.note);\n      return window.setTimeout(() => {\n        synth.noteOff(note.note);\n      }, (60_000 / bpm) / 4 * note.durationBeats);\n    });\n\n    return () => {\n      for (const timer of timers) {\n        window.clearTimeout(timer);\n      }\n    };\n  }, [beat, bpm, notes, playing, synth]);
+  const [notes, setNotes] = useState<PianoRollNote[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    id: string;
+    mode: "move" | "resize";
+    startX: number;
+    startY: number;
+    startBeat: number;
+    startRow: number;
+    startDuration: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!playing) {
+      synth.stopAll();
+      return;
+    }
+
+    const notesAtBeat = notes.filter((note) => note.startBeat === beat);
+    const timers = notesAtBeat.map((note) => {
+      void synth.noteOn(note.note);
+      return window.setTimeout(() => synth.noteOff(note.note), (60_000 / bpm) / 4 * note.durationBeats);
+    });
+
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [beat, bpm, notes, playing, synth]);
 
   useEffect(() => {
     return transport.subscribe((state) => {
@@ -52,17 +79,11 @@ export default function App() {
   }, [transport, synth]);
 
   const togglePlayback = async () => {
-    if (playing) {
-      transport.stop();
-      return;
-    }
-
-    await transport.play();
+    if (playing) transport.stop();
+    else await transport.play();
   };
 
-  const changeBpm = (amount: number) => {
-    transport.setBpm(bpm + amount);
-  };
+  const changeBpm = (amount: number) => transport.setBpm(bpm + amount);
 
   const playNote = async (note: string) => {
     setActiveNote(note);
@@ -75,16 +96,67 @@ export default function App() {
   };
 
   const addPianoRollNote = (note: string, startBeat: number) => {
-    setNotes((current) => [
-      ...current,
-      createPianoRollNote(note, startBeat),
-    ]);
+    const occupied = notes.some((item) => item.note === note && item.startBeat === startBeat);
+    if (occupied) return;
+    const newNote = createPianoRollNote(note, startBeat);
+    setNotes((current) => [...current, newNote]);
+    setSelectedId(newNote.id);
     setSelectedNote(note);
   };
 
   const removePianoRollNote = (id: string) => {
     setNotes((current) => current.filter((note) => note.id !== id));
+    setSelectedId((current) => (current === id ? null : current));
   };
+
+  const updateNote = (id: string, changes: Partial<PianoRollNote>) => {
+    setNotes((current) => current.map((note) => note.id === id ? { ...note, ...changes } : note));
+  };
+
+  const beginNoteDrag = (
+    event: React.PointerEvent<HTMLDivElement>,
+    note: PianoRollNote,
+    mode: "move" | "resize",
+  ) => {
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSelectedId(note.id);
+    setSelectedNote(note.note);
+    dragRef.current = {
+      id: note.id,
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      startBeat: note.startBeat,
+      startRow: PIANO_ROLL_NOTES.indexOf(note.note as (typeof PIANO_ROLL_NOTES)[number]),
+      startDuration: note.durationBeats,
+    };
+  };
+
+  const continueNoteDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+
+    const deltaBeats = Math.round((event.clientX - drag.startX) / BEAT_WIDTH);
+    const deltaRows = Math.round((event.clientY - drag.startY) / 28);
+
+    if (drag.mode === "move") {
+      const nextBeat = Math.max(0, Math.min(GRID_BEATS - 1, drag.startBeat + deltaBeats));
+      const nextRow = Math.max(0, Math.min(PIANO_ROLL_NOTES.length - 1, drag.startRow + deltaRows));
+      const nextNote = PIANO_ROLL_NOTES[nextRow];
+      updateNote(drag.id, { startBeat: nextBeat, note: nextNote });
+      setSelectedNote(nextNote);
+    } else {
+      const nextDuration = Math.max(1, Math.min(GRID_BEATS - drag.startBeat, drag.startDuration + deltaBeats));
+      updateNote(drag.id, { durationBeats: nextDuration });
+    }
+  };
+
+  const endNoteDrag = () => {
+    dragRef.current = null;
+  };
+
+  const selected = notes.find((note) => note.id === selectedId) ?? null;
 
   return (
     <main className="narye-app">
@@ -98,43 +170,25 @@ export default function App() {
         </div>
 
         <div className="transport">
-          <button type="button" aria-label="Reset" onClick={() => transport.stop()}>
-            ■
-          </button>
-          <button
-            type="button"
-            className="play-button"
-            aria-label={playing ? "Pause" : "Play"}
-            onClick={togglePlayback}
-          >
+          <button type="button" aria-label="Reset" onClick={() => transport.stop()}>■</button>
+          <button type="button" className="play-button" aria-label={playing ? "Pause" : "Play"} onClick={togglePlayback}>
             {playing ? "❚❚" : "▶"}
           </button>
-          <button type="button" aria-label="Decrease BPM" onClick={() => changeBpm(-5)}>
-            −
-          </button>
-          <button type="button" aria-label="Increase BPM" onClick={() => changeBpm(5)}>
-            +
-          </button>
+          <button type="button" aria-label="Decrease BPM" onClick={() => changeBpm(-5)}>−</button>
+          <button type="button" aria-label="Increase BPM" onClick={() => changeBpm(5)}>+</button>
         </div>
 
         <div className="project-status">
           <span>{bpm} BPM</span>
           <span>4/4</span>
-          <span>
-            {String(Math.floor(beat / 4) + 1).padStart(2, "0")}:
-            {String((beat % 4) + 1).padStart(2, "0")}
-          </span>
+          <span>{String(Math.floor(beat / 4) + 1).padStart(2, "0")}:{String((beat % 4) + 1).padStart(2, "0")}</span>
         </div>
       </header>
 
       <section className="workspace">
         <aside className="sidebar">
           <div className="panel-heading">TRACKS</div>
-
-          <button type="button" className="add-track">
-            + Add Track
-          </button>
-
+          <button type="button" className="add-track">+ Add Track</button>
           <div className="track-placeholder">
             <strong>Track 1</strong>
             <span>Basic Synth</span>
@@ -150,11 +204,7 @@ export default function App() {
           <div className="timeline">
             <div className="timeline-empty">
               <strong>{playing ? "Transport is running." : "Your studio is ready."}</strong>
-              <span>
-                {playing
-                  ? "The playback clock is active."
-                  : "Add notes in the Piano Roll below."}
-              </span>
+              <span>{playing ? "The playback clock is active." : "Edit MIDI notes below."}</span>
             </div>
           </div>
 
@@ -181,36 +231,77 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="piano-roll-grid">
+              <div
+                className="piano-roll-grid"
+                ref={gridRef}
+                onPointerDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const startBeat = Math.max(0, Math.min(GRID_BEATS - 1, Math.floor((event.clientX - rect.left) / BEAT_WIDTH)));
+                  const row = Math.max(0, Math.min(PIANO_ROLL_NOTES.length - 1, Math.floor((event.clientY - rect.top) / 28)));
+                  addPianoRollNote(PIANO_ROLL_NOTES[row], startBeat);
+                }}
+              >
+                <div className="playhead" style={{ left: beat * BEAT_WIDTH }} />
                 {PIANO_ROLL_NOTES.map((note) => (
                   <div className="roll-row" key={note}>
-                    {Array.from({ length: GRID_BEATS }, (_, index) => {
-                      const existing = notes.find(
-                        (item) =>
-                          item.note === note && item.startBeat === index,
-                      );
-
-                      return (
-                        <button
-                          key={index}
-                          type="button"
-                          className={existing ? "roll-cell filled" : "roll-cell"}
-                          aria-label={existing ? `Remove ${note} at beat ${index + 1}` : `Add ${note} at beat ${index + 1}`}
-                          onClick={() => {
-                            if (existing) {
-                              removePianoRollNote(existing.id);
-                            } else {
-                              addPianoRollNote(note, index);
-                            }
-                          }}
-                        >
-                          {existing ? "•" : ""}
-                        </button>
-                      );
-                    })}
+                    {Array.from({ length: GRID_BEATS }, (_, index) => (
+                      <div className="roll-cell" key={index} />
+                    ))}
                   </div>
                 ))}
+
+                {notes.map((note) => {
+                  const row = PIANO_ROLL_NOTES.indexOf(note.note as (typeof PIANO_ROLL_NOTES)[number]);
+                  return (
+                    <div
+                      key={note.id}
+                      className={selectedId === note.id ? "midi-note selected" : "midi-note"}
+                      style={{
+                        left: note.startBeat * BEAT_WIDTH + 2,
+                        top: row * 28 + 3,
+                        width: Math.max(BEAT_WIDTH - 4, note.durationBeats * BEAT_WIDTH - 4),
+                      }}
+                      onPointerDown={(event) => beginNoteDrag(event, note, "move")}
+                      onPointerMove={continueNoteDrag}
+                      onPointerUp={endNoteDrag}
+                      onPointerCancel={endNoteDrag}
+                      onDoubleClick={() => removePianoRollNote(note.id)}
+                    >
+                      <span>{note.note}</span>
+                      <button
+                        type="button"
+                        className="note-resize"
+                        aria-label="Resize note"
+                        onPointerDown={(event) => beginNoteDrag(event, note, "resize")}
+                        onPointerMove={continueNoteDrag}
+                        onPointerUp={endNoteDrag}
+                        onPointerCancel={endNoteDrag}
+                      />
+                    </div>
+                  );
+                })}
               </div>
+            </div>
+
+            <div className="note-editor-bar">
+              <span>{selected ? `${selected.note} • Beat ${selected.startBeat + 1} • ${selected.durationBeats} beat${selected.durationBeats === 1 ? "" : "s"}` : "Select a note to edit"}</span>
+              {selected && (
+                <>
+                  <label>
+                    Velocity
+                    <input
+                      type="range"
+                      min="0.1"
+                      max="1"
+                      step="0.05"
+                      value={selected.velocity}
+                      onChange={(event) => updateNote(selected.id, { velocity: Number(event.target.value) })}
+                    />
+                  </label>
+                  <button type="button" onClick={() => removePianoRollNote(selected.id)}>Delete</button>
+                </>
+              )}
             </div>
           </section>
 
@@ -244,20 +335,9 @@ export default function App() {
           </section>
 
           <div className="lower-panel">
-            <div className="panel-card">
-              <span className="panel-label">MIXER</span>
-              <span>Channel controls coming next</span>
-            </div>
-
-            <div className="panel-card">
-              <span className="panel-label">DRUMS</span>
-              <span>Step sequencer coming next</span>
-            </div>
-
-            <div className="panel-card">
-              <span className="panel-label">PROJECT</span>
-              <span>{notes.length} MIDI notes in memory</span>
-            </div>
+            <div className="panel-card"><span className="panel-label">MIXER</span><span>Channel controls coming next</span></div>
+            <div className="panel-card"><span className="panel-label">DRUMS</span><span>Step sequencer coming next</span></div>
+            <div className="panel-card"><span className="panel-label">PROJECT</span><span>{notes.length} MIDI notes in memory</span></div>
           </div>
         </section>
       </section>
