@@ -1,5 +1,10 @@
 export type RecordingState = "idle" | "recording" | "recorded";
 
+export type RecordingTake = {
+  url: string;
+  blob: Blob;
+};
+
 export class AudioRecorder {
   private recorder: MediaRecorder | null = null;
   private stream: MediaStream | null = null;
@@ -8,19 +13,20 @@ export class AudioRecorder {
 
   async start(): Promise<void> {
     if (this.recorder?.state === "recording") return;
-
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this.chunks = [];
-    this.recorder = new MediaRecorder(this.stream);
+
+    const preferredTypes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+    const mimeType = preferredTypes.find((type) => MediaRecorder.isTypeSupported(type));
+    this.recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
 
     this.recorder.ondataavailable = (event) => {
       if (event.data.size > 0) this.chunks.push(event.data);
     };
-
     this.recorder.start();
   }
 
-  async stop(): Promise<string> {
+  async stop(): Promise<RecordingTake> {
     if (!this.recorder || this.recorder.state !== "recording") {
       throw new Error("Recording is not active.");
     }
@@ -34,7 +40,7 @@ export class AudioRecorder {
           this.url = URL.createObjectURL(blob);
           this.stream?.getTracks().forEach((track) => track.stop());
           this.stream = null;
-          resolve(this.url);
+          resolve({ url: this.url, blob });
         } catch (error) {
           reject(error);
         }
