@@ -6,7 +6,7 @@ import { Mixer, type MixerChannelState } from "../mixer/mixer";
 import { createDefaultPattern, DrumMachine, type DrumPattern, type DrumVoice } from "../drums/drum-machine";
 import { createPianoRollNote, PIANO_ROLL_NOTES, type PianoRollNote } from "../piano-roll/piano-roll";
 import { AudioRecorder } from "../recording/audio-recorder";
-import { loadAudioTake, saveAudioTake, loadProject, saveProject, type SavedProject } from "../project/project-store";
+import { blobToDataUrl, dataUrlToBlob, loadAudioTake, saveAudioTake, loadProject, saveProject, type ExportedProject, type SavedProject } from "../project/project-store";
 
 const PIANO_KEYS = [
   "C4","C#4","D4","D#4","E4","F4","F#4","G4","G#4","A4","A#4","B4","C5",
@@ -48,6 +48,7 @@ export default function App() {
   const [projectName, setProjectName] = useState("NaRye Score Project");
   const [projectMessage, setProjectMessage] = useState("Not saved");
   const audioClipDragRef = useRef<{ id: string; mode: "move" | "resize"; startX: number; startBeat: number; startLength: number } | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const dragRef = useRef<{
     id: string;
@@ -275,6 +276,9 @@ export default function App() {
           <input aria-label="Project name" value={projectName} onChange={(e) => setProjectName(e.target.value)} />
           <button type="button" onClick={() => void saveCurrentProject()}>Save</button>
           <button type="button" onClick={() => void loadSavedProject()}>Load</button>
+          <button type="button" onClick={() => void exportProject()}>Export</button>
+          <button type="button" onClick={() => importInputRef.current?.click()}>Import</button>
+          <input ref={importInputRef} className="project-import-input" type="file" accept=".naryescore.json,application/json" onChange={(e) => { const file = e.target.files?.[0]; if (file) void importProject(file); e.currentTarget.value = ""; }} />
           <span>{projectMessage}</span>
         </div>
 
