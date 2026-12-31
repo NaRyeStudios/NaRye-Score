@@ -25,7 +25,7 @@ const PIANO_KEYS = [
 ];
 
 const GRID_BEATS = 16;
-const BEAT_WIDTH = 52;
+const BEAT_WIDTH = 52;\n\ntype ArrangementClip = {\n  id: string;\n  name: string;\n  startBeat: number;\n  lengthBeats: number;\n};
 
 export default function App() {
   const transport = useMemo(() => new Transport(), []);
@@ -36,7 +36,7 @@ export default function App() {
   const [activeNote, setActiveNote] = useState<string | null>(null);
   const [selectedNote, setSelectedNote] = useState<string>("C4");
   const [notes, setNotes] = useState<PianoRollNote[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);\n  const [clips, setClips] = useState<ArrangementClip[]>([]);
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
@@ -156,7 +156,7 @@ export default function App() {
     dragRef.current = null;
   };
 
-  const selected = notes.find((note) => note.id === selectedId) ?? null;
+  const selected = notes.find((note) => note.id === selectedId) ?? null;\n\n  const addArrangementClip = () => {\n    const clip: ArrangementClip = {\n      id: crypto.randomUUID(),\n      name: `Synth ${clips.length + 1}`,\n      startBeat: clips.length * 4,\n      lengthBeats: 4,\n    };\n    setClips((current) => [...current, clip]);\n  };\n\n  const removeArrangementClip = (id: string) => {\n    setClips((current) => current.filter((clip) => clip.id !== id));\n  };
 
   return (
     <main className="narye-app">
@@ -337,7 +337,7 @@ export default function App() {
           <div className="lower-panel">
             <div className="panel-card"><span className="panel-label">MIXER</span><span>Channel controls coming next</span></div>
             <div className="panel-card"><span className="panel-label">DRUMS</span><span>Step sequencer coming next</span></div>
-            <div className="panel-card"><span className="panel-label">PROJECT</span><span>{notes.length} MIDI notes in memory</span></div>
+            <div className="panel-card"><span className="panel-label">PROJECT</span><span>{notes.length} MIDI notes • {clips.length} arrangement section{clips.length === 1 ? "" : "s"}</span></div>
           </div>
         </section>
       </section>
