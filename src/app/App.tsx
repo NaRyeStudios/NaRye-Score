@@ -67,7 +67,7 @@ export default function App() {
       return window.setTimeout(() => synth.noteOff(note.note), (60_000 / bpm) / 4 * note.durationBeats);
     });
 
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
+    void drums.triggerPattern(drumPattern, beat);\n\n    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [beat, bpm, notes, playing, synth]);
 
   useEffect(() => {
@@ -82,8 +82,8 @@ export default function App() {
     return () => {
       transport.dispose();
       synth.stopAll();
-    };
-  }, [transport, synth, mixer]);
+      mixer.dispose();\n    };
+  }, [transport, synth, drums, mixer]);
 
   const togglePlayback = async () => {
     if (playing) transport.stop();
